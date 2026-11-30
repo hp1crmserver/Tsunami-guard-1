@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { Download, FileText, Loader2, RefreshCw, ScrollText } from 'lucide-react';
 import {
   SEVERITY_META,
   type EsriLayerId,
   type TsunamiEvent,
 } from '../types/tsunami';
+import { resolveEventBulletinText } from '../utils/bulletinText';
 import {
   renderEventCard45,
   type CardThemeStyle,
@@ -18,6 +19,7 @@ interface CardGenerator45ViewProps {
   onSelectEvent: (ev: TsunamiEvent) => void;
   defaultEsriLayer: EsriLayerId;
   isDark: boolean;
+  onOpenBulletin: (ev: TsunamiEvent) => void;
 }
 
 export function CardGenerator45View({
@@ -26,6 +28,7 @@ export function CardGenerator45View({
   onSelectEvent,
   defaultEsriLayer,
   isDark,
+  onOpenBulletin,
 }: CardGenerator45ViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -37,20 +40,38 @@ export function CardGenerator45View({
   const [showSummary, setShowSummary] = useState(true);
   const [customNote, setCustomNote] = useState('');
   const [rendering, setRendering] = useState(false);
+  const [resolvedBulletin, setResolvedBulletin] = useState<{ id: string; text: string } | null>(null);
 
   const activeEvent = selectedEvent || events[0] || null;
+  const enrichedEvent: TsunamiEvent | null = activeEvent
+    ? {
+        ...activeEvent,
+        bulletinText:
+          activeEvent.bulletinText ||
+          (resolvedBulletin?.id === activeEvent.id ? resolvedBulletin.text : undefined),
+      }
+    : null;
 
   const drawPreview = async () => {
     if (!canvasRef.current || !activeEvent) return;
     setRendering(true);
     try {
-      await renderEventCard45(canvasRef.current, activeEvent, {
-        themeStyle,
-        esriLayer,
-        showPropagationRings,
-        showSummary,
-        customNote,
-      });
+      let text = activeEvent.bulletinText;
+      if (!text) {
+        text = await resolveEventBulletinText(activeEvent);
+        setResolvedBulletin({ id: activeEvent.id, text });
+      }
+      await renderEventCard45(
+        canvasRef.current,
+        { ...activeEvent, bulletinText: text },
+        {
+          themeStyle,
+          esriLayer,
+          showPropagationRings,
+          showSummary,
+          customNote,
+        }
+      );
     } finally {
       setRendering(false);
     }
@@ -71,10 +92,11 @@ export function CardGenerator45View({
     link.click();
   };
 
-  const handleExportPdfWithCard = () => {
-    if (!canvasRef.current || !activeEvent) return;
+  const handleExportPdfWithCard = async () => {
+    if (!canvasRef.current || !enrichedEvent) return;
     const dataUrl = canvasRef.current.toDataURL('image/png');
-    exportSingleEventPdf(activeEvent, dataUrl);
+    const text = enrichedEvent.bulletinText || (await resolveEventBulletinText(enrichedEvent));
+    exportSingleEventPdf({ ...enrichedEvent, bulletinText: text }, dataUrl);
   };
 
   return (
@@ -237,6 +259,17 @@ export function CardGenerator45View({
             <FileText className="w-3.5 h-3.5" />
             <span>Exportar Reporte Técnico PDF (con lámina 4:5 incrustada)</span>
           </button>
+
+          {enrichedEvent && (
+            <button
+              type="button"
+              onClick={() => onOpenBulletin(enrichedEvent)}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium border border-sky-600/35 bg-sky-50 dark:bg-sky-950/30 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/60 transition-colors cursor-pointer"
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              <span>Leer Boletín Completo en Popup</span>
+            </button>
+          )}
         </div>
       </div>
 

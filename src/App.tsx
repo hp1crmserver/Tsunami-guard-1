@@ -9,6 +9,7 @@ import {
   X,
   AlertTriangle,
   MapPin,
+  ScrollText,
   Waves,
 } from 'lucide-react';
 import {
@@ -28,6 +29,7 @@ import { MonitorView } from './components/MonitorView';
 import { HistoryView } from './components/HistoryView';
 import { CardGenerator45View } from './components/CardGenerator45View';
 import { NotificationsView } from './components/NotificationsView';
+import { BulletinModal } from './components/BulletinModal';
 
 type ActiveTab = 'monitor' | 'history' | 'card45' | 'notifications';
 
@@ -101,6 +103,7 @@ export default function App() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<TsunamiEvent | null>(null);
+  const [bulletinModalEvent, setBulletinModalEvent] = useState<TsunamiEvent | null>(null);
 
   // Incoming visual/audio alert banner state
   const [alertBannerEvent, setAlertBannerEvent] = useState<TsunamiEvent | null>(null);
@@ -432,6 +435,14 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={() => setBulletinModalEvent(alertBannerEvent)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-red-800 text-white hover:bg-red-900 cursor-pointer"
+              >
+                <ScrollText className="w-3.5 h-3.5" />
+                <span>Leer Boletín</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   handleInspectOnMap(alertBannerEvent);
                 }}
@@ -466,6 +477,7 @@ export default function App() {
             loading={loading}
             error={error}
             onOpenCard45={handleOpenCard45}
+            onOpenBulletin={setBulletinModalEvent}
           />
         )}
 
@@ -474,8 +486,10 @@ export default function App() {
             events={events}
             loading={loading}
             isDark={isDark}
+            esriLayer={esriLayer}
             onInspectOnMap={handleInspectOnMap}
             onOpenCard45={handleOpenCard45}
+            onOpenBulletin={setBulletinModalEvent}
           />
         )}
 
@@ -486,6 +500,7 @@ export default function App() {
             onSelectEvent={setSelectedEvent}
             defaultEsriLayer={esriLayer}
             isDark={isDark}
+            onOpenBulletin={setBulletinModalEvent}
           />
         )}
 
@@ -498,6 +513,14 @@ export default function App() {
           />
         )}
       </main>
+
+      <BulletinModal
+        event={bulletinModalEvent}
+        onClose={() => setBulletinModalEvent(null)}
+        onOpenCard45={handleOpenCard45}
+        esriLayer={esriLayer}
+        isDark={isDark}
+      />
     </div>
   );
 }

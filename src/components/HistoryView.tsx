@@ -4,13 +4,16 @@ import {
   FileImage,
   FileText,
   FilterX,
+  Loader2,
   MapPin,
+  ScrollText,
   Search,
 } from 'lucide-react';
 import {
   OCEAN_REGIONS,
   SEVERITY_META,
   type AgencyCode,
+  type EsriLayerId,
   type HistoryFilters,
   type OceanRegion,
   type SeverityLevel,
@@ -22,6 +25,8 @@ import {
   formatLocalDateTime,
   getLocalTimeZoneShort,
 } from '../utils/formatters';
+import { resolveEventBulletinText } from '../utils/bulletinText';
+import { renderEventCard45 } from '../utils/canvasCard45';
 import { exportHistoryPdf, exportSingleEventPdf } from '../utils/pdfReport';
 import { exportHistorySummaryPng } from '../utils/historyImageExport';
 
@@ -29,8 +34,10 @@ interface HistoryViewProps {
   events: TsunamiEvent[];
   loading: boolean;
   isDark: boolean;
+  esriLayer: EsriLayerId;
   onInspectOnMap: (ev: TsunamiEvent) => void;
   onOpenCard45: (ev: TsunamiEvent) => void;
+  onOpenBulletin: (ev: TsunamiEvent) => void;
 }
 
 type SortKey = 'issuedAt' | 'severity' | 'magnitude' | 'agency';
@@ -39,9 +46,12 @@ export function HistoryView({
   events,
   loading,
   isDark,
+  esriLayer,
   onInspectOnMap,
   onOpenCard45,
+  onOpenBulletin,
 }: HistoryViewProps) {
+  const [exportingRowId, setExportingRowId] = useState<string | null>(null);
   const [filters, setFilters] = useState<HistoryFilters>({
     search: '',
     dateFrom: '',
@@ -463,6 +473,14 @@ export function HistoryView({
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => onOpenBulletin(ev)}
+                          title="Leer Boletín / Aviso en Popup"
+                          className="p-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sky-600 dark:text-sky-400 cursor-pointer"
+                        >
+                          <ScrollText className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => onInspectOnMap(ev)}
                           title="Ver en Mapa Esri"
                           className="p-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
@@ -479,11 +497,32 @@ export function HistoryView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => exportSingleEventPdf(ev)}
+                          disabled={exportingRowId === ev.id}
+                          onClick={async () => {
+                            setExportingRowId(ev.id);
+                            try {
+                              const resolvedText = await resolveEventBulletinText(ev);
+                              const enriched = { ...ev, bulletinText: resolvedText };
+                              const offscreen = document.createElement('canvas');
+                              await renderEventCard45(offscreen, enriched, {
+                                themeStyle: isDark ? 'ocean-dark' : 'editorial-light',
+                                esriLayer,
+                                showPropagationRings: true,
+                                showSummary: true,
+                              });
+                              exportSingleEventPdf(enriched, offscreen.toDataURL('image/png'));
+                            } finally {
+                              setExportingRowId(null);
+                            }
+                          }}
                           title="Exportar PDF del Evento"
-                          className="p-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer"
+                          className="p-1.5 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer disabled:opacity-50"
                         >
-                          <FileText className="w-3.5 h-3.5" />
+                          {exportingRowId === ev.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <FileText className="w-3.5 h-3.5" />
+                          )}
                         </button>
                       </div>
                     </td>

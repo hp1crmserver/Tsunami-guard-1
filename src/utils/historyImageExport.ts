@@ -1,4 +1,5 @@
 import { SEVERITY_META, type HistoryFilters, type TsunamiEvent } from '../types/tsunami';
+import { drawAppIconOnCanvas } from './brandGraphics';
 import { formatLocalDateInput, formatLocalDateTime } from './formatters';
 
 export function exportHistorySummaryPng(events: TsunamiEvent[], filters: HistoryFilters, isDark: boolean) {
@@ -26,16 +27,18 @@ export function exportHistorySummaryPng(events: TsunamiEvent[], filters: History
   ctx.fillRect(0, 0, width, 8);
 
   const pad = 48;
+  drawAppIconOnCanvas(ctx, pad, 28, 58);
+
   ctx.fillStyle = ink;
   ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Tsunami Guard · Reporte Histórico de Eventos de Tsunami', pad, 62);
+  ctx.fillText('Tsunami Guard v1.1 · Reporte Histórico de Eventos de Tsunami', pad + 74, 58);
 
   ctx.fillStyle = muted;
   ctx.font = '500 16px "JetBrains Mono", monospace';
   ctx.fillText(
     `Generado: ${formatLocalDateTime(new Date().toISOString())}  ·  Región: ${filters.region === 'ALL' ? 'Todas' : filters.region}  ·  Agencia: ${filters.agency === 'ALL' ? 'Todas' : filters.agency}  ·  Registros: ${events.length}`,
-    pad,
-    94
+    pad + 74,
+    88
   );
 
   // Severity summary boxes

@@ -7,6 +7,7 @@ import {
   MapPin,
   Search,
   ChevronRight,
+  ScrollText,
 } from 'lucide-react';
 import {
   SEVERITY_META,
@@ -23,6 +24,9 @@ import {
   formatUtcDateTime,
 } from '../utils/formatters';
 import { EsriTsunamiMap } from './EsriTsunamiMap';
+import { AgencyLogoBadge } from './AgencyLogoBadge';
+import { AGENCY_BRANDS } from '../utils/brandGraphics';
+import { resolveEventBulletinText } from '../utils/bulletinText';
 import { renderEventCard45 } from '../utils/canvasCard45';
 import { exportSingleEventPdf } from '../utils/pdfReport';
 
@@ -36,6 +40,7 @@ interface MonitorViewProps {
   loading: boolean;
   error: string | null;
   onOpenCard45: (ev: TsunamiEvent) => void;
+  onOpenBulletin: (ev: TsunamiEvent) => void;
 }
 
 export function MonitorView({
@@ -48,6 +53,7 @@ export function MonitorView({
   loading,
   error,
   onOpenCard45,
+  onOpenBulletin,
 }: MonitorViewProps) {
   const [severityFilter, setSeverityFilter] = useState<SeverityLevel | 'ALL'>('ALL');
   const [agencyFilter, setAgencyFilter] = useState<AgencyCode | 'ALL'>('ALL');
@@ -110,20 +116,19 @@ export function MonitorView({
     if (!selectedEvent) return;
     setExportingPdf(true);
     try {
+      const resolvedText = await resolveEventBulletinText(selectedEvent);
+      const evWithText: TsunamiEvent = {
+        ...selectedEvent,
+        bulletinText: resolvedText,
+      };
       const offscreen = document.createElement('canvas');
-      await renderEventCard45(offscreen, selectedEvent, {
+      await renderEventCard45(offscreen, evWithText, {
         themeStyle: isDark ? 'ocean-dark' : 'editorial-light',
         esriLayer,
         showPropagationRings: true,
         showSummary: true,
       });
       const dataUrl = offscreen.toDataURL('image/png');
-      const evWithText: TsunamiEvent = {
-        ...selectedEvent,
-        bulletinText:
-          selectedEvent.bulletinText ||
-          (loadedBulletin?.id === selectedEvent.id ? loadedBulletin.text : undefined),
-      };
       exportSingleEventPdf(evWithText, dataUrl);
     } finally {
       setExportingPdf(false);
@@ -293,31 +298,42 @@ export function MonitorView({
         {selectedEvent ? (
           <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-4 sm:p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className={`font-semibold ${SEVERITY_META[selectedEvent.severity].textClass}`}>
-                    {SEVERITY_META[selectedEvent.severity].glyph}{' '}
-                    {SEVERITY_META[selectedEvent.severity].label}
-                  </span>
-                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="font-mono text-slate-600 dark:text-slate-300">
-                    {selectedEvent.agencyFullName}
-                  </span>
-                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    {formatLocalDateTime(selectedEvent.issuedAt)}
-                  </span>
+              <div className="flex items-start gap-3 min-w-0">
+                <AgencyLogoBadge agency={selectedEvent.agency} size={46} className="mt-0.5" />
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className={`font-semibold ${SEVERITY_META[selectedEvent.severity].textClass}`}>
+                      {SEVERITY_META[selectedEvent.severity].glyph}{' '}
+                      {SEVERITY_META[selectedEvent.severity].label}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
+                      {AGENCY_BRANDS[selectedEvent.agency].officialName} ({selectedEvent.agency})
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatLocalDateTime(selectedEvent.issuedAt)}
+                    </span>
+                  </div>
+                  <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 text-balance">
+                    {selectedEvent.title}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Referencia UTC: {formatUtcDateTime(selectedEvent.issuedAt)} · Región:{' '}
+                    {selectedEvent.region}
+                  </p>
                 </div>
-                <h2 className="text-lg sm:text-xl font-semibold text-slate-900 dark:text-slate-100 text-balance">
-                  {selectedEvent.title}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Referencia UTC: {formatUtcDateTime(selectedEvent.issuedAt)} · Región:{' '}
-                  {selectedEvent.region}
-                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onOpenBulletin(selectedEvent)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-sky-600/40 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950/70 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  <span>Ver Boletín</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => onOpenCard45(selectedEvent)}

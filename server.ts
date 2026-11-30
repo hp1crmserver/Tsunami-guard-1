@@ -314,20 +314,24 @@ async function fetchNoaaTsunamiGov(agency: 'PTWC' | 'NTWC'): Promise<{ events: T
     const xml = await res.text();
     const events = parseNoaaAtom(xml, agency);
 
-    // Pre-fetch the newest bulletin text if available
-    if (events[0]?.bulletinUrl && events[0].bulletinUrl.endsWith('.txt')) {
-      try {
-        const bRes = await fetch(events[0].bulletinUrl, {
-          headers: { 'User-Agent': USER_AGENT },
-          signal: AbortSignal.timeout(4000),
-        });
-        if (bRes.ok) {
-          events[0].bulletinText = await bRes.text();
+    // Pre-fetch the latest bulletin texts if available
+    await Promise.all(
+      events.slice(0, 5).map(async (ev) => {
+        if (ev.bulletinUrl && ev.bulletinUrl.endsWith('.txt')) {
+          try {
+            const bRes = await fetch(ev.bulletinUrl, {
+              headers: { 'User-Agent': USER_AGENT },
+              signal: AbortSignal.timeout(4000),
+            });
+            if (bRes.ok) {
+              ev.bulletinText = await bRes.text();
+            }
+          } catch {
+            // Non-blocking
+          }
         }
-      } catch {
-        // Non-blocking
-      }
-    }
+      })
+    );
 
     return {
       events,
@@ -765,8 +769,59 @@ async function startServer() {
         res.status(upstream.status).json({ error: `HTTP ${upstream.status}` });
         return;
       }
-      const text = await upstream.text();
-      res.json({ text });
+      const rawText = await upstream.text();
+      let formatted = rawText;
+
+      if (rawUrl.includes('jma.go.jp') && rawUrl.endsWith('.json')) {
+        try {
+          const jma = JSON.parse(rawText);
+          const head = jma?.Head || {};
+          const body = jma?.Body || {};
+          const forecastItems = Array.isArray(body?.Tsunami?.Forecast?.Item)
+            ? body.Tsunami.Forecast.Item
+            : [];
+          const out: string[] = [head.Title || 'JMA TSUNAMI BULLETIN'];
+          if (head.ReportDateTime) out.push(`Fecha de emisión: ${head.ReportDateTime}`);
+          if (head.Headline?.Text) out.push(`\n${head.Headline.Text}`);
+          if (body?.Earthquake?.Hypocenter?.Area?.Name) {
+            out.push(`\nEpicentro: ${body.Earthquake.Hypocenter.Area.Name}`);
+          }
+          if (body?.Earthquake?.Magnitude) {
+            out.push(`Magnitud: ${body.Earthquake.Magnitude}`);
+          }
+          if (forecastItems.length > 0) {
+            out.push('\nÁREAS COSTERAS Y PRONÓSTICO:');
+            for (const item of forecastItems.slice(0, 25)) {
+              const area = item?.Area?.Name || 'Zona costera';
+              const kind = item?.Category?.Kind?.Name || '';
+              const maxH = item?.MaxHeight?.TsunamiHeight ? ` · Altura máx: ${item.MaxHeight.TsunamiHeight}` : '';
+              out.push(`• ${area}: ${kind}${maxH}`);
+            }
+          }
+          if (body?.Comments?.ForecastComment?.Text) {
+            out.push(`\nCOMENTARIOS OFICIALES:\n${body.Comments.ForecastComment.Text}`);
+          }
+          formatted = out.join('\n').trim();
+        } catch {
+          formatted = rawText;
+        }
+      } else if (rawUrl.endsWith('.xml')) {
+        const headline = rawText.match(/<headline[^>]*>([\s\S]*?)<\/headline>/i)?.[1];
+        const desc = rawText.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1];
+        const instr = rawText.match(/<instruction[^>]*>([\s\S]*?)<\/instruction>/i)?.[1];
+        const areas = [...rawText.matchAll(/<areaDesc[^>]*>([\s\S]*?)<\/areaDesc>/gi)].map((m) =>
+          decodeHtmlEntities(m[1])
+        );
+        const parts = [
+          headline ? decodeHtmlEntities(headline) : null,
+          desc ? decodeHtmlEntities(desc) : null,
+          instr ? `INSTRUCCIONES:\n${decodeHtmlEntities(instr)}` : null,
+          areas.length ? `ÁREAS AFECTADAS:\n${areas.join(', ')}` : null,
+        ].filter(Boolean);
+        if (parts.length > 0) formatted = parts.join('\n\n');
+      }
+
+      res.json({ text: formatted });
     } catch (err: any) {
       res.status(502).json({ error: err?.message || 'No se pudo descargar el boletín oficial' });
     }
