@@ -2,22 +2,7 @@
 
 Sistema internacional de monitoreo de alertas, avisos y boletines de tsunami en tiempo real (PTWC, NTWC, NWS CAP, JMA, USGS, EMSC y GeoNet) con capas cartográficas Esri, notificaciones visuales/auditivas, generador gráfico 4:5, historial filtrable y exportación en PDF e imagen PNG.
 
----
 
-## Opción 1: Subir a GitHub y desplegar directo en tu VPS (Recomendada)
-
-Al usar `git clone` en tu VPS nunca se pierden archivos ocultos ni el `Dockerfile`.
-
-### 1. Subir el código a tu repositorio de GitHub
-Desde la carpeta del proyecto en tu PC (o descomprimiendo el ZIP):
-```bash
-git init
-git add .
-git commit -m "Release Tsunami Guard v1.1"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/tsunami-guard.git
-git push -u origin main
-```
 
 ### 2. Desplegar en tu VPS Debian + CasaOS (por terminal / SSH)
 ```bash
